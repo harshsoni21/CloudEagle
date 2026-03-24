@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudEagle - Country Agent</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --border: #e2e8f0;
+            --text: #0f172a;
+        }
+        body {
+            margin: 0;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            display: flex;
+            height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+        }
+        #sidebar {
+            width: 280px;
+            background: #ffffff;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.05);
+        }
+        #sidebar h2 { font-size: 1.25rem; margin-top: 0; color: var(--primary); }
+        .history-item {
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            background: var(--bg);
+            cursor: pointer;
+            font-size: 0.9rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .history-item:hover { background: #e2e8f0; }
+        
+        #chat-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 30px;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            margin-bottom: 20px;
+            padding-right: 10px;
+        }
+        .msg {
+            max-width: 80%;
+            padding: 12px 18px;
+            border-radius: 12px;
+            line-height: 1.5;
+            font-size: 1rem;
+        }
+        .msg.user {
+            align-self: flex-end;
+            background: var(--primary);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        .msg.bot {
+            align-self: flex-start;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+            position: relative;
+        }
+        .status-badge {
+            font-size: 0.75rem;
+            color: #64748b;
+            margin-bottom: 6px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        #input-area {
+            display: flex;
+            gap: 10px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 14px 20px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+        input[type="text"]:focus { border-color: var(--primary); }
+        button {
+            padding: 14px 24px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        button:disabled { background: #94a3b8; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h2>History</h2>
+        <div id="history-list">
+            <!-- Dynamically populated via JS -->
+        </div>
+    </div>
+
+    <div id="chat-container">
+        <div id="messages">
+            <div class="msg bot">Hello! I am the CloudEagle Country Agent. Ask me anything about any country!</div>
+        </div>
+        <form id="input-area" onsubmit="submitQuery(event)">
+            <input type="text" id="query" placeholder="E.g. What is the population of Germany?" required autocomplete="off">
+            <button type="submit" id="submit-btn">Send</button>
+        </form>
+    </div>
+
+    <script>
+        const DOM = {
+            history: document.getElementById('history-list'),
+            messages: document.getElementById('messages'),
+            query: document.getElementById('query'),
+            btn: document.getElementById('submit-btn')
+        };
+        const userId = "dev_user_001"; // Hardcoded for assessment
+        let sessionHistory = [];
+
+        function appendMessage(sender, text, isStatus = false) {
+            const el = document.createElement('div');
+            el.className = `msg ${sender}`;
+            if(isStatus) {
+                el.innerHTML = `<div class="status-badge">${text}</div>`;
+                el.id = 'active-stream';
+            } else {
+                el.textContent = text;
+            }
+            DOM.messages.appendChild(el);
+            DOM.messages.scrollTop = DOM.messages.scrollHeight;
+            return el;
+        }
+
+        async function submitQuery(e) {
+            e.preventDefault();
+            const question = DOM.query.value.trim();
+            if(!question) return;
+
+            // Add to UI
+            appendMessage('user', question);
+            DOM.query.value = '';
+            DOM.btn.disabled = true;
+
+            // Save history
+            sessionHistory.push(question);
+            const hItem = document.createElement('div');
+            hItem.className = 'history-item';
+            hItem.textContent = question;
+            DOM.history.appendChild(hItem);
+
+            // Create streaming placeholder
+            let streamBox = appendMessage('bot', 'Connecting to agent...', true);
+
+            try {
+                // We use fetch since EventSource is GET only, and we need POST with JSON payload.
+                const response = await fetch('/CloudEagle/APIv1/AskAgent/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: userId, user_query: question })
+                });
+
+                if(!response.ok) {
+                    const err = await response.json();
+                    streamBox.innerHTML = `<div class="status-badge">Error</div>${err.error || 'Failed'}`;
+                    DOM.btn.disabled = false;
+                    return;
+                }
+
+                // Node streaming via chunk reading (pure string chunks)
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder("utf-8");
+                let done = false;
+
+                // Clear streamBox status indicator
+                streamBox.innerHTML = '';
+
+                while (!done) {
+                    const { value, done: readerDone } = await reader.read();
+                    done = readerDone;
+                    if (value) {
+                        const chunkStr = decoder.decode(value, {stream: true});
+                        // Append raw string content 
+                        streamBox.innerHTML += chunkStr.replace(/\\n/g, '<br>').replace(/\n/g, '<br>');
+                        DOM.messages.scrollTop = DOM.messages.scrollHeight;
+                    }
+                }
+            } catch (err) {
+                streamBox.innerHTML = `<div class="status-badge" style="color:red">Exception</div>${err.message}`;
+            } finally {
+                streamBox.id = ''; // Remove active flag
+                DOM.btn.disabled = false;
+                DOM.query.focus();
+            }
+        }
+    </script>
+</body>
+</html>

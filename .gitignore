@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.db
+*.sqlite3
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+
+# Configuration/Secrets
+.env
+.env.*
+! .env.example
+
+# Logs
+logs/
+*.log
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+temp_req.txt
+requirements_new.txt
+requirements_venv.txt
+check.txt
+check_final.txt
+models_list.txt
+test_output.txt
